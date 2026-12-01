@@ -882,27 +882,30 @@ class: code-slide
 
 ```javascript
 let img;
+let gridSize = 8;
+let x = 0;
 
 async function setup() {
   img = await loadImage("photo.jpg");
+  img.resize(600, 0);  // 600px wide, keep proportions
   createCanvas(img.width, img.height);
-
   background(20);
+  noStroke();
+}
 
-  // Pixel art: sample the image at a grid of points
-  let gridSize = 8;
-  for (let x = 0; x < width; x += gridSize) {
-    for (let y = 0; y < height; y += gridSize) {
-      let c = img.get(x, y);   // color at pixel (x,y)
-      fill(c);
-      noStroke();
-      circle(x, y, gridSize * 0.8);
-    }
+function draw() {
+  // Pixel art: sample one column of the image per frame
+  for (let y = 0; y < height; y += gridSize) {
+    let c = img.get(x, y);   // color at pixel (x,y)
+    fill(c);
+    circle(x, y, gridSize * 0.8);
   }
+  x += gridSize;
+  if (x >= width) noLoop();  // done: stop drawing
 }
 ```
 
-.small[`img.get(x, y)` returns the color at that pixel: use it as a fill or stroke. No `draw()` needed here: the image is static.]
+.small[`img.get(x, y)` returns the color at that pixel. Drawing one column per frame keeps each loop short: the whole grid at once is slow enough to trip the editor's "infinite loop" guard.]
 
 ---
 
