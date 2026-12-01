@@ -388,7 +388,7 @@ The shift from "one particle" to "an array of 500 particles" is transformative.
 - Classes: blueprints for objects
 
 **Loading the Outside World**
-- `preload()`: the loading phase
+- `async/await`: the loading pattern
 - `.csv` files with `loadTable()`
 - `.json` files with `loadJSON()`
 - Images with `loadImage()`
@@ -749,29 +749,27 @@ class: section-slide
 
 ---
 
-# preload(): Loading Assets
+# Loading Assets with async / await
 
-p5.js has a special function that runs **before** `setup()`:
+In p5.js 2.0, we load assets inside `setup()` using **async / await**:
 
 ```javascript
 let myTable;
 let myImage;
 
-function preload() {
-  // Everything here finishes loading before setup() runs
-  myTable = loadTable("data.csv", "csv", "header");
-  myImage = loadImage("photo.jpg");
-}
+async function setup() {
+  myTable = await loadTable("data.csv", "csv", "header");
+  myImage = await loadImage("photo.jpg");
 
-function setup() {
   createCanvas(600, 600);
   // myTable and myImage are guaranteed to be ready here
 }
 ```
 
 .box[
-**Never load files inside `setup()` or `draw()`.**
-Use `preload()`: it pauses the sketch until all assets are ready.
+**`async`** tells JavaScript this function contains asynchronous operations.
+**`await`** pauses `setup()` until the file has finished loading.
+Always `await` your `load…()` calls so the data is ready before you use it.
 ]
 
 ---
@@ -794,12 +792,10 @@ Jupiter,5.20,11.2,95
 ```javascript
 let table;
 
-function preload() {
+async function setup() {
   // "csv" = format, "header" = first row is column names
-  table = loadTable("planets.csv", "csv", "header");
-}
+  table = await loadTable("planets.csv", "csv", "header");
 
-function setup() {
   createCanvas(600, 600);
   console.log("Rows:", table.getRowCount());
   console.log("Cols:", table.getColumnCount());
@@ -821,11 +817,9 @@ Convert each row into an object, push to an array:
 ```javascript
 let planets = [];
 
-function preload() {
-  table = loadTable("planets.csv", "csv", "header");
-}
+async function setup() {
+  let table = await loadTable("planets.csv", "csv", "header");
 
-function setup() {
   createCanvas(600, 600);
 
   for (let i = 0; i < table.getRowCount(); i++) {
@@ -866,11 +860,9 @@ JSON is more flexible than CSV: it handles nested structures:
 ```javascript
 let data;
 
-function preload() {
-  data = loadJSON("dataset.json");
-}
+async function setup() {
+  data = await loadJSON("dataset.json");
 
-function setup() {
   createCanvas(600, 600);
   console.log(data.title);           // "My Dataset"
   console.log(data.items[0].name);   // "Alpha"
@@ -891,11 +883,9 @@ class: code-slide
 ```javascript
 let img;
 
-function preload() {
-  img = loadImage("photo.jpg");
-}
+async function setup() {
+  img = await loadImage("photo.jpg");
 
-function setup() {
   createCanvas(img.width, img.height);
   image(img, 0, 0);  // draw the image at (0,0)
 }
@@ -967,7 +957,7 @@ Ask yourself:
 - `new` in a loop = many instances
 
 **Loading Data**
-- `preload()`: always for assets
+- `async setup()` + `await`: load before use
 - `loadTable()`: CSV
 - `loadJSON()`: JSON
 - `loadImage()`: images
