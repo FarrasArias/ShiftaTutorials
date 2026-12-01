@@ -885,12 +885,8 @@ let img;
 
 async function setup() {
   img = await loadImage("photo.jpg");
-
   createCanvas(img.width, img.height);
-  image(img, 0, 0);  // draw the image at (0,0)
-}
 
-function draw() {
   background(20);
 
   // Pixel art: sample the image at a grid of points
@@ -906,7 +902,7 @@ function draw() {
 }
 ```
 
-.small[`img.get(x, y)` returns the color at that pixel: use it as a fill or stroke.]
+.small[`img.get(x, y)` returns the color at that pixel: use it as a fill or stroke. No `draw()` needed here: the image is static.]
 
 ---
 
