@@ -433,13 +433,13 @@ In the **p5.js web editor**, open `index.html` and add:
 
 ```html
 <!-- after the p5.js script tag -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/addons/p5.sound.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/p5.sound@0.4.2/dist/p5.sound.min.js"></script>
 ```
 
-Or use **Sketch › Add Library** and search "p5.sound" in the editor sidebar.
+The old p5.sound (bundled with p5.js 1.x) does **not** work with p5.js 2.x: use this version.
 
 .box-teal[
-**Important:** browsers block audio until the user interacts with the page. Always start sound playback inside `mousePressed()` or `keyPressed()`: never in `setup()` or `draw()` directly.
+**Important:** browsers block audio until the user interacts with the page. Call `userStartAudio()` and start playback inside `mousePressed()` or `keyPressed()`: never in `setup()` or `draw()` directly.
 ]
 
 ---
@@ -459,6 +459,7 @@ function setup() {
 }
 
 function mousePressed() {
+  userStartAudio();   // unlock audio on the first click
   osc.start();
   osc.amp(0.5, 0.1);  // fade to 0.5 over 0.1 seconds
 }
@@ -544,15 +545,13 @@ This is why the FFT shows different "recipes" for each wave type.
 ```javascript
 let song;
 
-function preload() {
-  song = loadSound('audio.mp3');  // load before setup() runs
-}
-
-function setup() {
+async function setup() {
+  song = await loadSound('audio.mp3');  // wait until it's loaded
   createCanvas(400, 400);
 }
 
 function mousePressed() {
+  userStartAudio();
   if (song.isPlaying()) {
     song.pause();
   } else {
@@ -562,7 +561,7 @@ function mousePressed() {
 ```
 
 .box[
-**Sound properties:** `song.setVolume(0.5)`, `song.rate(0.8)` (changes speed + pitch), `song.pan(-0.5)` (-1 left, 1 right), `song.loop()`, `song.duration()`, `song.currentTime()`
+**Sound properties:** `song.amp(0.5)` (volume), `song.rate(0.8)` (changes speed + pitch), `song.loop()` (repeat: call before `play()`), `song.duration()`, `song.jump(10)` (skip to 10 s)
 
 Free sources: freesound.org · samplefocus.com · splice.com (free tier)
 ]
@@ -603,11 +602,13 @@ env.setADSR(
   0.6,    // sustain: 60% of peak
   0.4     // release: 400ms
 );
-env.setRange(0.8, 0);  // peak, end amplitude
 
-// Trigger the note:
-osc.freq(440);
-env.play(osc);
+osc.disconnect(); osc.connect(env);  // osc → env → speakers
+osc.amp(0.8); osc.start();           // peak level
+
+// Hold the note while the mouse is down:
+function mousePressed()  { userStartAudio(); env.triggerAttack(); }  // A, D, S
+function mouseReleased() { env.triggerRelease(); }                   // R
 ```
 
 Every synthesizer since the 1960s uses ADSR. It is the universal language of synthesis.
@@ -643,6 +644,8 @@ env.setADSR(1.5, 0.1, 0.8, 0.3);
 
 .box-orange[
 The oscillator waveform sets *what* frequencies are present. The envelope sets *how* they evolve in time. These two decisions together create the identity of a sound.
+
+Slow attacks (pad, swell) need the note held with `triggerAttack()` / `triggerRelease()`: `env.play()` only holds it for a moment.
 ]
 ]
 
@@ -655,7 +658,7 @@ The oscillator waveform sets *what* frequencies are present. The envelope sets *
 Any waveform can be approximated by adding sine waves. We can build complex tones from scratch:
 
 ```javascript
-let oscs = [];
+let envs = [];
 let amps = [1, 0.5, 0.33, 0.25, 0.2];  // amplitude of each harmonic
 
 function setup() {
@@ -663,18 +666,20 @@ function setup() {
   for (let i = 0; i < 5; i++) {
     let o = new p5.Oscillator('sine');
     o.freq(baseFreq * (i + 1));  // 220, 440, 660, 880, 1100 Hz
-    o.amp(0);
+    o.amp(amps[i] * 0.3);
+    let env = new p5.Envelope();
+    env.setADSR(0.01, 0.1, 0.5, 0.3);
+    o.disconnect();
+    o.connect(env);  // each harmonic gets its own envelope
     o.start();
-    oscs.push(o);
+    envs.push(env);
   }
 }
 
 function mousePressed() {
-  for (let i = 0; i < oscs.length; i++) {
-    let env = new p5.Envelope();
-    env.setADSR(0.01, 0.1, 0.5, 0.3);
-    env.setRange(amps[i] * 0.3, 0);
-    env.play(oscs[i]);
+  userStartAudio();
+  for (let env of envs) {
+    env.play();
   }
 }
 ```
@@ -688,16 +693,18 @@ function mousePressed() {
 Noise generators produce sound with **no pitch**: useful for percussion, texture, and ambience.
 
 ```javascript
-let noise, env;
+let noiseSrc, env;  // not "noise": that's p5's noise() function
 
 function setup() {
-  noise = new p5.Noise('white');  // 'white' 'pink' 'brown'
-  noise.amp(0);
-  noise.start();
+  noiseSrc = new p5.Noise('white');  // 'white' 'pink' 'brown'
   env = new p5.Envelope();
   env.setADSR(0.001, 0.1, 0, 0.05);  // snare-like
-  env.setRange(0.5, 0);
+  noiseSrc.disconnect();
+  noiseSrc.connect(env);  // noise → env → speakers
+  noiseSrc.amp(0.5);      // peak level
+  noiseSrc.start();
 }
+// Each hit: env.play();
 ```
 
 .three-col[
@@ -775,8 +782,8 @@ So the frequency of semitone `k` above a base frequency `f₀` is: $$f_k = f_0 \
 ```javascript
 let baseFreq = 220;
 
-function stepToFreq(step) {
-  return baseFreq * pow(2, step / 12);
+function stepToFreq(k) {
+  return baseFreq * pow(2, k / 12);
 }
 
 // C major scale (steps from A): 3, 5, 7, 8, 10, 12, 14, 15
@@ -816,12 +823,12 @@ let baseFreq = 220;
 
 // A scale subset from 19-TET
 // (similar to major but with microtonal color)
-let scale = [0, 3, 6, 8, 11, 14, 17];
+let scaleSteps = [0, 3, 6, 8, 11, 14, 17];
 
-function playStep(step) {
-  let freq = baseFreq * pow(2, step / N);
+function playStep(k) {
+  let freq = baseFreq * pow(2, k / N);
   osc.freq(freq);
-  env.play(osc);
+  env.play();  // osc is routed through env
 }
 ```
 
@@ -860,7 +867,7 @@ The spectrum: a bar chart showing how much energy is at each frequency.
 
 Answers: *what frequencies make up this sound?*
 
-`fft.analyze()`: array of 1024 values from 0 to 255
+`fft.analyze()`: array of 1024 values from 0 to 1 (usually small: a loud tone peaks around 0.02)
 ]
 ]
 
@@ -876,20 +883,25 @@ The **Fourier Transform** converts between these two representations. The FFT (F
 let fft;
 
 function setup() {
-  // smoothing: 0.0–1.0 (higher = smoother, slower response)
-  // bins: 16/32/64/128/256/512/1024 (more = finer resolution)
-  fft = new p5.FFT(0.8, 1024);
-  song.loop();
+  // size: 16/32/64/128/256/512/1024 (more = finer resolution)
+  fft = new p5.FFT(1024);
+  song.connect(fft);  // analyze the song (it still plays)
+}
+
+function mousePressed() {
+  userStartAudio();
+  song.loop();  // repeat when it plays...
+  song.play();  // ...and start it
 }
 
 function draw() {
   let waveform = fft.waveform();   // time domain: -1 to 1
-  let spectrum = fft.analyze();    // frequency domain: 0 to 255
+  let spectrum = fft.analyze();    // frequency domain: 0 to 1
 }
 ```
 
 .box-teal[
-With 1024 bins at 44,100 Hz sample rate: each bin covers ≈ 43 Hz. We get 512 usable bins from 0 Hz to ~22,050 Hz. Lower bins = bass, higher bins = treble. A sawtooth at 220 Hz shows spikes at 220, 440, 660, 880 Hz: exactly the harmonic series.
+The 1024 bins cover 0 Hz up to half the sample rate: at 48,000 Hz each bin is ≈ 23 Hz wide (≈ 21.5 Hz at 44,100 Hz). Lower bins = bass, higher bins = treble. A sawtooth at 220 Hz shows spikes at 220, 440, 660, 880 Hz: exactly the harmonic series.
 ]
 
 ---
@@ -930,14 +942,15 @@ function draw() {
   background(10);
   colorMode(HSB, 360, 100, 100);
 
-  let spectrum = fft.analyze();  // 1024 values, 0–255
+  let spectrum = fft.analyze();  // 1024 values, 0–1
+  let maxLevel = 0.02;  // values are small: tune this to your sound
 
   noStroke();
   for (let i = 0; i < spectrum.length; i++) {
     let x = map(i, 0, spectrum.length, 0, width);
-    let h = map(spectrum[i], 0, 255, 0, height);
-    let hue = map(i, 0, spectrum.length, 0, 260);
-    fill(hue, 80, 80);
+    let h = map(spectrum[i], 0, maxLevel, 0, height, true);
+    let barHue = map(i, 0, spectrum.length, 0, 260);
+    fill(barHue, 80, 80);
     rect(x, height - h, width / spectrum.length, h);
   }
 }
@@ -951,22 +964,26 @@ A sine wave at 220 Hz → **single spike**. A sawtooth → **spike at 220, then 
 
 ## Named frequency bands
 
-Rather than reading all 1024 spectrum values, query specific musical ranges directly:
+Rather than reading all 1024 spectrum values, query specific musical ranges. The new p5.sound has no `getEnergy()`, so a small helper does it:
 
 ```javascript
-// Must call fft.analyze() first each frame
-fft.analyze();
+// Loudest value in a frequency range (Hz)
+function bandLevel(spectrum, lowHz, highHz) {
+  let hzPerBin = (getAudioContext().sampleRate / 2) / spectrum.length;
+  let level = 0;
+  for (let i = floor(lowHz / hzPerBin); i <= highHz / hzPerBin; i++) {
+    level = max(level, spectrum[i]);
+  }
+  return level;
+}
 
-let bass    = fft.getEnergy('bass');     // 20–140 Hz   → kick drum, bass guitar
-let lowMid  = fft.getEnergy('lowMid');   // 140–400 Hz  → low vocals, cello
-let mid     = fft.getEnergy('mid');      // 400–2600 Hz → vocals, most instruments
-let highMid = fft.getEnergy('highMid');  // 2600–5200 Hz → presence, attack
-let treble  = fft.getEnergy('treble');   // 5200–14000 Hz → hi-hats, sibilance
-
-// Or specify exact Hz range:
-let sub = fft.getEnergy(20, 80);  // sub-bass
-
-// All return 0–255
+let spectrum = fft.analyze();
+let bass    = bandLevel(spectrum, 20, 140);     // kick drum, bass guitar
+let lowMid  = bandLevel(spectrum, 140, 400);    // low vocals, cello
+let mid     = bandLevel(spectrum, 400, 2600);   // vocals, most instruments
+let highMid = bandLevel(spectrum, 2600, 5200);  // presence, attack
+let treble  = bandLevel(spectrum, 5200, 14000); // hi-hats, sibilance
+let sub     = bandLevel(spectrum, 20, 80);      // any range you like
 ```
 
 .box-green[
@@ -1016,12 +1033,12 @@ Attenuates outside.
 
 ---
 
-## p5.Filter and signal chains
+## Filters and signal chains
 
 Audio modules connect in series: **source → filter → effects → speakers**
 
 ```javascript
-let osc, filter;
+let osc, lowpass;  // not "filter": that's p5's filter() function
 
 function setup() {
   osc = new p5.Oscillator('sawtooth');
@@ -1029,20 +1046,19 @@ function setup() {
   osc.freq(220);
   osc.start();
 
-  filter = new p5.Filter('lowpass');
-  filter.set(800, 10);  // cutoff Hz, resonance Q
+  lowpass = new p5.LowPass(800);  // cutoff Hz (also p5.HighPass, p5.BandPass)
+  lowpass.res(10);                // resonance Q
 
   // Disconnect osc from default output, send through filter
   osc.disconnect();
-  osc.connect(filter);
+  osc.connect(lowpass);
   // filter output → speakers by default
 }
 
 function draw() {
   // Mouse sweeps the cutoff frequency
-  let cutoff = map(mouseX, 0, width, 80, 10000);
-  let res    = map(mouseY, height, 0, 1, 20);
-  filter.set(cutoff, res);
+  lowpass.freq(map(mouseX, 0, width, 80, 10000));
+  lowpass.res(map(mouseY, height, 0, 1, 20));
 }
 ```
 
@@ -1063,10 +1079,9 @@ function setup() {
   osc.start();
 
   delay = new p5.Delay();
-  // process(source, delayTime, feedback, filterFreq)
-  delay.process(osc, 0.25, 0.6, 3000);
-  // 0.25s delay, 60% feedback (echoes fade slowly),
-  // low-pass at 3kHz (each echo gets darker: like real echoes)
+  // process(source, delayTime, feedback)
+  delay.process(osc, 0.25, 0.6);
+  // 0.25s delay, 60% feedback (echoes fade slowly)
 }
 ```
 
@@ -1095,21 +1110,19 @@ function setup() {
   osc.amp(0.5);
   osc.start();
 
-  reverb = new p5.Reverb();
-  // process(source, reverbTime, decayRate)
-  reverb.process(osc, 3, 2);
-  // 3 second tail, decay rate 2
+  reverb = new p5.Reverb(3);  // 3 second tail
+  osc.connect(reverb);        // dry sound + reverb
 }
 ```
 
 .two-col[
 .box-teal[
-`reverbTime`: how long the reverb tail lasts (seconds).
+**Tail length** (seconds): how long the reverb lasts.
 0.5 = small room. 3–5 = concert hall. 10+ = cathedral.
 ]
 .box-teal[
-`decayRate`: how quickly it fades.
-Higher = faster decay. Lower = longer, denser bloom.
+`reverb.set(6)` changes the tail later: try mapping it to `mouseX`.
+Longer tails blur notes together into a wash.
 ]
 ]
 
@@ -1135,7 +1148,8 @@ let mic, amp;
 function setup() {
   createCanvas(400, 400);
   mic = new p5.AudioIn();
-  mic.start();  // browser asks for microphone permission
+  mic.start();       // browser asks for microphone permission
+  mic.disconnect();  // don't play the mic through the speakers (feedback!)
 
   amp = new p5.Amplitude();
   amp.setInput(mic);
@@ -1200,8 +1214,9 @@ let mic, fft;
 function setup() {
   mic = new p5.AudioIn();
   mic.start();
+  mic.disconnect();  // no feedback through the speakers
 
-  fft = new p5.FFT();
+  fft = new p5.FFT(1024);
   fft.setInput(mic);  // analyze the mic, not a song
 }
 
@@ -1210,7 +1225,7 @@ function draw() {
 
   for (let i = 0; i < spectrum.length; i++) {
     let x = map(i, 0, spectrum.length, 0, width);
-    let h = map(spectrum[i], 0, 255, 0, height);
+    let h = map(spectrum[i], 0, 0.02, 0, height, true);
     rect(x, height - h, width / spectrum.length, h);
   }
 }
@@ -1228,14 +1243,14 @@ Map multiple frequency bands to multiple visual parameters simultaneously:
 
 ```javascript
 function draw() {
-  fft.analyze();
+  let spectrum = fft.analyze();
 
-  let bass   = fft.getEnergy('bass');    // 0–255
-  let mid    = fft.getEnergy('mid');
-  let treble = fft.getEnergy('treble');
+  let bass   = bandLevel(spectrum, 20, 140);  // helper from earlier
+  let mid    = bandLevel(spectrum, 400, 2600);
+  let treble = bandLevel(spectrum, 5200, 14000);
 
   // Bass → pulsing center mass
-  let size = map(bass, 0, 255, 20, 300);
+  let size = map(bass, 0, 0.02, 20, 300, true);
   circle(cx, cy, size);
 
   // Beat detection: amplitude crosses a threshold
@@ -1263,24 +1278,28 @@ The simplest generative music: pick random notes at random intervals.
 
 ```javascript
 let osc, env;
-let scale = [0, 2, 4, 7, 9];  // pentatonic: no dissonant combinations
+let pentatonic = [0, 2, 4, 7, 9];  // no dissonant combinations
 let baseFreq = 220;
 let nextNote = 0;
 
 function setup() {
   osc = new p5.Oscillator('sine');
-  osc.amp(0); osc.start();
   env = new p5.Envelope();
   env.setADSR(0.01, 0.15, 0.1, 0.3);
-  env.setRange(0.4, 0);
+  osc.disconnect(); osc.connect(env);
+  osc.amp(0.4); osc.start();
+}
+
+function mousePressed() {
+  userStartAudio();  // click once to hear it
 }
 
 function draw() {
   if (millis() > nextNote) {
-    let step = random(scale);
+    let degree = random(pentatonic);
     let octave = floor(random(3));
-    osc.freq(baseFreq * pow(2, (step + octave * 12) / 12));
-    env.play(osc);
+    osc.freq(baseFreq * pow(2, (degree + octave * 12) / 12));
+    env.play();
     nextNote = millis() + random(150, 600);  // irregular timing
   }
 }
@@ -1309,7 +1328,7 @@ function weightedRandom(items, weights) {
 // Root (0) and fifth (7) appear more often
 let notes   = [0, 2, 4, 7, 9];
 let weights = [4, 1, 2, 3, 1];
-let step = weightedRandom(notes, weights);
+let note = weightedRandom(notes, weights);
 ```
 
 .box-teal[
@@ -1352,16 +1371,16 @@ A **step sequencer** plays notes at regular intervals (a steady tempo pulse). Ea
 
 ```javascript
 let sequence = [0, -1, 3, 7, -1, 3, 11, 7];  // -1 = rest
-let step = 0;
+let stepIndex = 0;
 let bpm = 120;
 let stepInterval = 60000 / bpm / 2;  // eighth notes in ms
 
 function draw() {
   if (millis() > nextStep) {
-    if (sequence[step] !== -1) {
-      playNote(sequence[step]);
+    if (sequence[stepIndex] !== -1) {
+      playNote(sequence[stepIndex]);
     }
-    step = (step + 1) % sequence.length;
+    stepIndex = (stepIndex + 1) % sequence.length;
     nextStep = millis() + stepInterval;
   }
 }
