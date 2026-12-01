@@ -894,13 +894,13 @@ function draw() {
   background(20);
 
   // Pixel art: sample the image at a grid of points
-  let step = 8;
-  for (let x = 0; x < width; x += step) {
-    for (let y = 0; y < height; y += step) {
+  let gridSize = 8;
+  for (let x = 0; x < width; x += gridSize) {
+    for (let y = 0; y < height; y += gridSize) {
       let c = img.get(x, y);   // color at pixel (x,y)
       fill(c);
       noStroke();
-      circle(x, y, step * 0.8);
+      circle(x, y, gridSize * 0.8);
     }
   }
 }
