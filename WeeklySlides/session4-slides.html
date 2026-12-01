@@ -758,7 +758,7 @@ let myTable;
 let myImage;
 
 async function setup() {
-  myTable = await loadTable("data.csv", "csv", "header");
+  myTable = await loadTable("data.csv", ",", "header");
   myImage = await loadImage("photo.jpg");
 
   createCanvas(600, 600);
@@ -793,8 +793,8 @@ Jupiter,5.20,11.2,95
 let table;
 
 async function setup() {
-  // "csv" = format, "header" = first row is column names
-  table = await loadTable("planets.csv", "csv", "header");
+  // "," = separator, "header" = first row is column names
+  table = await loadTable("planets.csv", ",", "header");
 
   createCanvas(600, 600);
   console.log("Rows:", table.getRowCount());
@@ -818,7 +818,7 @@ Convert each row into an object, push to an array:
 let planets = [];
 
 async function setup() {
-  let table = await loadTable("planets.csv", "csv", "header");
+  let table = await loadTable("planets.csv", ",", "header");
 
   createCanvas(600, 600);
 
