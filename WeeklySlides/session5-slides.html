@@ -516,11 +516,12 @@ Two sine waves, different frequencies. The ratio `a:b` determines the shape.
 ```javascript
 let a = 3;        // x frequency
 let b = 2;        // y frequency
-let delta = HALF_PI;  // phase offset,  try 0, PI/4, PI/2
+let delta;            // phase offset
 let steps = 1000;
 
 function setup() {
   createCanvas(400, 400);
+  delta = HALF_PI;    // try 0, PI/4, PI/2 (p5 constants only exist from setup() on)
   colorMode(HSB, 360, 100, 100);
   background(0, 0, 8);
   noLoop();
@@ -550,10 +551,11 @@ class: code-slide
 
 ```javascript
 let n = 800;
-let goldenAngle = 137.508 * (PI / 180);
+let goldenAngle;
 
 function setup() {
   createCanvas(500, 500);
+  goldenAngle = 137.508 * (PI / 180);  // PI only exists from setup() on
   colorMode(HSB, 360, 100, 100);
   background(0, 0, 8);
   noLoop();
